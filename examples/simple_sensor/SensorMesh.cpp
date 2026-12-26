@@ -493,8 +493,9 @@ uint8_t SensorMesh::handleLoginReq(const mesh::Identity& sender, const uint8_t* 
   reply_data[7] = client->permissions;
   getRNG()->random(&reply_data[8], 4);   // random blob to help packet-hash uniqueness
   reply_data[12] = FIRMWARE_VER_LEVEL;
+  reply_data[13] = CIPHER_SUPPORT_AES_256_CTR;  // supported ciphers bitmask
 
-  return 13;  // reply length
+  return 14;  // reply length
 }
 
 void SensorMesh::handleCommand(ClientInfo* from, uint32_t sender_timestamp, char* command, char* reply) {
