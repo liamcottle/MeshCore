@@ -39,15 +39,13 @@ int Mesh::searchChannelsByHash(const uint8_t* hash, GroupChannel channels[], int
   return 0;  // not found
 }
 
-static int encryptPeerData(const uint8_t* secret, const uint8_t* receiver_pub_key, uint8_t payload_type, uint8_t* dest, const uint8_t* src, int src_len) {
+static int encryptPeerData(uint8_t cipher_type, const uint8_t* secret, const uint8_t* receiver_pub_key, uint8_t payload_type, uint8_t* dest, const uint8_t* src, int src_len) {
 
-#if USE_AES_256_CTR
   // encrypt with AES-256-CTR
-  if (receiver_pub_key) {
+  if (cipher_type == CIPHER_TYPE_AES_256_CTR) {
     MESH_DEBUG_PRINTLN("encryptPeerData encrypting with AES-256-CTR");
     return AES256CTR::encrypt(secret, receiver_pub_key, payload_type, dest, src, src_len);
   }
-#endif
 
   // fallback to encrypting as AES-128-ECB
   MESH_DEBUG_PRINTLN("encryptPeerData encrypting with AES-128-ECB");
@@ -510,7 +508,8 @@ Packet* Mesh::createPathReturn(const uint8_t* dest_hash, const uint8_t* secret, 
       getRNG()->random(&data[data_len], 4); data_len += 4;
     }
 
-    len += encryptPeerData(secret, dest_pub_key, PAYLOAD_TYPE_PATH, &packet->payload[len], data, data_len);
+    uint8_t cipher_type = dest_pub_key ? getCipherTypeForPeer(dest_pub_key) : CIPHER_TYPE_AES_128_ECB;
+    len += encryptPeerData(cipher_type, secret, dest_pub_key, PAYLOAD_TYPE_PATH, &packet->payload[len], data, data_len);
   }
 
   packet->payload_len = len;
@@ -535,7 +534,7 @@ Packet* Mesh::createDatagram(uint8_t type, const Identity& dest, const uint8_t* 
   int len = 0;
   len += dest.copyHashTo(&packet->payload[len]);  // dest hash
   len += self_id.copyHashTo(&packet->payload[len]);  // src hash
-  len += encryptPeerData(secret, dest.pub_key, type, &packet->payload[len], data, data_len);
+  len += encryptPeerData(getCipherTypeForPeer(dest.pub_key), secret, dest.pub_key, type, &packet->payload[len], data, data_len);
 
   packet->payload_len = len;
 
@@ -563,7 +562,7 @@ Packet* Mesh::createAnonDatagram(uint8_t type, const LocalIdentity& sender, cons
   } else {
     // FUTURE:
   }
-  len += encryptPeerData(secret, dest.pub_key, type, &packet->payload[len], data, data_len);
+  len += encryptPeerData(getCipherTypeForPeer(dest.pub_key), secret, dest.pub_key, type, &packet->payload[len], data, data_len);
 
   packet->payload_len = len;
 

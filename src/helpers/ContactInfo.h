@@ -5,6 +5,8 @@
 
 #define OUT_PATH_UNKNOWN   0xFF
 
+#define CONTACT_FLAG_AES_256_CTR   0x20   // contact supports receiving AES-256-CTR
+
 struct ContactInfo {
   mesh::Identity id;
   char name[32];
@@ -31,6 +33,7 @@ struct ContactInfo {
   bool isTelemLocAllowed() const { return flags & 0x04; }
   bool isTelemEnvAllowed() const { return flags & 0x08; }
   bool isRemoteCLIAllowed() const { return flags & 0x10; }
+  bool isAES256CTRSupported() const { return flags & CONTACT_FLAG_AES_256_CTR; }
   bool isEmptySlot() const {
     for (int i = 0; i < PUB_KEY_SIZE; i++) {
       if (id.pub_key[i] != 0) return false;

@@ -401,6 +401,15 @@ void MyMesh::onContactPathUpdated(const ContactInfo &contact) {
   dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
 }
 
+uint8_t MyMesh::getCipherTypeForPeer(const uint8_t* pub_key) {
+  // use AES-256-CTR if contact is flagged as supporting it
+  ContactInfo* contact = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
+  if (contact && contact->isAES256CTRSupported()) {
+    return CIPHER_TYPE_AES_256_CTR;
+  }
+  return BaseChatMesh::getCipherTypeForPeer(pub_key);
+}
+
 ContactInfo*  MyMesh::processAck(const uint8_t *data) {
   if (_listener) {
     uint32_t ack_crc;

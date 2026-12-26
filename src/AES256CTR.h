@@ -3,7 +3,6 @@
 #include <MeshCore.h>
 #include <stdint.h>
 
-#define CIPHER_TYPE_AES_256_CTR         0x01
 #define CIPHER_AES_256_CTR_MAC_SIZE     8
 #define CIPHER_AES_256_CTR_HEADER_SIZE  (1 + CIPHER_AES_256_CTR_MAC_SIZE)
 

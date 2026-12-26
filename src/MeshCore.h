@@ -17,6 +17,10 @@
 #define CIPHER_MAC_SIZE      2
 #define PATH_HASH_SIZE       1
 
+// ciphers for peer data
+#define CIPHER_TYPE_AES_128_ECB      0x00
+#define CIPHER_TYPE_AES_256_CTR      0x01
+
 // uint8_t bitmask of extra ciphers a node can receive, sent in login responses
 #define CIPHER_SUPPORT_AES_256_CTR   1 << 0 // (00000001)
 

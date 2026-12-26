@@ -91,6 +91,12 @@ protected:
   virtual const uint8_t* getPeerPubKey(int peer_idx) { return NULL; }
 
   /**
+   * \brief  choose which cipher to use when sending to a peer.
+   * \returns  one of CIPHER_TYPE_*
+   */
+  virtual uint8_t getCipherTypeForPeer(const uint8_t* pub_key) { return CIPHER_TYPE_AES_128_ECB; }
+
+  /**
    * \brief  A (now decrypted) data packet has been received (by a known peer).
    *         NOTE: these can be received multiple times (per sender/msg-id), via different routes
    * \param  type  one of: PAYLOAD_TYPE_TXT_MSG, PAYLOAD_TYPE_REQ, PAYLOAD_TYPE_RESPONSE
