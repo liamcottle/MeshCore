@@ -8,6 +8,7 @@ Packet::Packet() {
   header = 0;
   path_len = 0;
   payload_len = 0;
+  cipher_type = CIPHER_TYPE_AES_128_ECB;
 }
 
 bool Packet::isValidPathLen(uint8_t path_len) {

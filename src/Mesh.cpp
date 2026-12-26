@@ -52,19 +52,21 @@ static int encryptPeerData(uint8_t cipher_type, const uint8_t* secret, const uin
   return Utils::encryptThenMAC(secret, dest, src, src_len);
 }
 
-static int decryptPeerData(const uint8_t* secret, const uint8_t* receiver_pub_key, uint8_t payload_type, uint8_t* dest, const uint8_t* src, int src_len) {
+static int decryptPeerData(const uint8_t* secret, const uint8_t* receiver_pub_key, uint8_t payload_type, uint8_t* dest, const uint8_t* src, int src_len, uint8_t& cipher_type) {
   
   // attempt to decrypt as AES-256-CTR
   if (src[0] == CIPHER_TYPE_AES_256_CTR) {
     MESH_DEBUG_PRINTLN("decryptPeerData decrypting with AES-256-CTR");
     int len = AES256CTR::decrypt(secret, receiver_pub_key, payload_type, dest, src, src_len);
     if (len > 0) {
+      cipher_type = CIPHER_TYPE_AES_256_CTR;
       return len;
     }
   }
   
   // fallback to decrypting as AES-128-ECB
   MESH_DEBUG_PRINTLN("decryptPeerData decrypting with AES-128-ECB");
+  cipher_type = CIPHER_TYPE_AES_128_ECB;
   return Utils::MACThenDecrypt(secret, dest, src, src_len);
 }
 
@@ -185,7 +187,7 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
 
             // decrypt, checking MAC is valid
             uint8_t data[MAX_PACKET_PAYLOAD] = {0}; // ensure data buffer is zeroed
-            int len = decryptPeerData(secret, self_id.pub_key, pkt->getPayloadType(), data, macAndData, pkt->payload_len - i);
+            int len = decryptPeerData(secret, self_id.pub_key, pkt->getPayloadType(), data, macAndData, pkt->payload_len - i, pkt->cipher_type);
             if (len > 0) {  // success!
               if (pkt->getPayloadType() == PAYLOAD_TYPE_PATH) {
                 int k = 0;
@@ -242,7 +244,7 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
 
           // decrypt, checking MAC is valid
           uint8_t data[MAX_PACKET_PAYLOAD] = {0}; // ensure data buffer is zeroed
-          int len = decryptPeerData(secret, self_id.pub_key, pkt->getPayloadType(), data, macAndData, pkt->payload_len - i);
+          int len = decryptPeerData(secret, self_id.pub_key, pkt->getPayloadType(), data, macAndData, pkt->payload_len - i, pkt->cipher_type);
           if (len > 0) {  // success!
             onAnonDataRecv(pkt, secret, sender, data, len);
             pkt->markDoNotRetransmit();

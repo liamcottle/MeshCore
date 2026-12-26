@@ -385,6 +385,12 @@ void MyMesh::onAnonDataRecv(mesh::Packet *packet, const uint8_t *secret, const m
     }
     client->last_activity = getRTCClock()->getCurrentTime();
 
+    // use cipher from this login for future packets to this client
+    if (client->cipher_type != packet->cipher_type) {
+      client->cipher_type = packet->cipher_type;
+      dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+    }
+
     if (packet->isRouteFlood()) {
       client->out_path_len = OUT_PATH_UNKNOWN;  // need to rediscover out_path
     }
@@ -439,6 +445,11 @@ void MyMesh::getPeerSharedSecret(uint8_t *dest_secret, int peer_idx) {
   } else {
     MESH_DEBUG_PRINTLN("getPeerSharedSecret: Invalid peer idx: %d", i);
   }
+}
+
+uint8_t MyMesh::getCipherTypeForPeer(const uint8_t* pub_key) {
+  ClientInfo* client = acl.getClient(pub_key, PUB_KEY_SIZE);
+  return client ? client->cipher_type : CIPHER_TYPE_AES_128_ECB;
 }
 
 void MyMesh::onPeerDataRecv(mesh::Packet *packet, uint8_t type, int sender_idx, const uint8_t *secret,

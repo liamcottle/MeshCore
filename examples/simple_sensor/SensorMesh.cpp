@@ -432,7 +432,7 @@ void SensorMesh::onDefaultRegionChanged(const RegionEntry* r) {
   }
 }
 
-uint8_t SensorMesh::handleLoginReq(const mesh::Identity& sender, const uint8_t* secret, uint32_t sender_timestamp, const uint8_t* data, bool is_flood) {
+uint8_t SensorMesh::handleLoginReq(const mesh::Identity& sender, const uint8_t* secret, uint32_t sender_timestamp, const uint8_t* data, bool is_flood, uint8_t cipher_type) {
   ClientInfo* client;
   if (data[0] == 0) {   // blank password, just check if sender is in ACL
     client = acl.getClient(sender.pub_key, PUB_KEY_SIZE);
@@ -480,6 +480,14 @@ uint8_t SensorMesh::handleLoginReq(const mesh::Identity& sender, const uint8_t* 
     memcpy(client->shared_secret, secret, PUB_KEY_SIZE);
   }
   client->last_activity = getRTCClock()->getCurrentTime();
+
+  // use cipher from this login for future packets to this client
+  if (client->cipher_type != cipher_type) {
+    client->cipher_type = cipher_type;
+    if (!client->shared_login) {
+      dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+    }
+  }
 
   if (is_flood) {
     client->out_path_len = OUT_PATH_UNKNOWN;  // need to rediscover out_path
@@ -633,7 +641,7 @@ void SensorMesh::onAnonDataRecv(mesh::Packet* packet, const uint8_t* secret, con
     data[len] = 0;  // ensure null terminator
     uint8_t reply_len;
     if (data[4] == 0 || data[4] >= ' ') {   // is password, ie. a login request
-      reply_len = handleLoginReq(sender, secret, timestamp, &data[4], packet->isRouteFlood());
+      reply_len = handleLoginReq(sender, secret, timestamp, &data[4], packet->isRouteFlood(), packet->cipher_type);
     //} else if (data[4] == ANON_REQ_TYPE_*) {   // future type codes
       // TODO
     } else {
@@ -672,6 +680,11 @@ void SensorMesh::getPeerSharedSecret(uint8_t* dest_secret, int peer_idx) {
   } else {
     MESH_DEBUG_PRINTLN("getPeerSharedSecret: Invalid peer idx: %d", i);
   }
+}
+
+uint8_t SensorMesh::getCipherTypeForPeer(const uint8_t* pub_key) {
+  ClientInfo* client = acl.getClient(pub_key, PUB_KEY_SIZE);
+  return client ? client->cipher_type : CIPHER_TYPE_AES_128_ECB;
 }
 
 void SensorMesh::sendAckTo(const ClientInfo& dest, uint32_t ack_hash, uint8_t path_hash_size) {

@@ -22,6 +22,7 @@ struct ClientInfo {
   uint32_t last_req_timestamp;
   uint32_t last_activity;    // by OUR clock    (transient)
   bool shared_login;         // logged in with a guest or read-only password, never saved (transient)
+  uint8_t cipher_type;       // CIPHER_TYPE_* used in their last login
   union  {
     struct {
       uint32_t sync_since;  // sync messages SINCE this timestamp (by OUR clock)
