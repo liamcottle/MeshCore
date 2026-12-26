@@ -231,6 +231,16 @@ void BaseChatMesh::getPeerSharedSecret(uint8_t* dest_secret, int peer_idx) {
   }
 }
 
+const uint8_t* BaseChatMesh::getPeerPubKey(int peer_idx) {
+  int i = matching_peer_indexes[peer_idx];
+  if (i >= 0 && i < num_contacts) {
+    return contacts[i].id.pub_key;
+  } else {
+    MESH_DEBUG_PRINTLN("getPeerPubKey: Invalid peer idx: %d", i);
+    return NULL;
+  }
+}
+
 void BaseChatMesh::onPeerDataRecv(mesh::Packet* packet, uint8_t type, int sender_idx, const uint8_t* secret, uint8_t* data, size_t len) {
   int i = matching_peer_indexes[sender_idx];
   if (i < 0 || i >= num_contacts) {

@@ -15,6 +15,10 @@ void StrHelper::strncpy(char* dest, const char* src, size_t buf_sz) {
 
 namespace mesh {
 
+int AES256CTR::decrypt(const uint8_t*, const uint8_t*, uint8_t, uint8_t*, const uint8_t*, int) {
+  return 0;
+}
+
 Identity::Identity() {
   memset(pub_key, 0, sizeof(pub_key));
 }

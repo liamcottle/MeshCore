@@ -1,4 +1,5 @@
 #include "Mesh.h"
+#include "AES256CTR.h"
 //#include <Arduino.h>
 
 namespace mesh {
@@ -36,6 +37,37 @@ int Mesh::searchPeersByHash(const uint8_t* hash) {
 
 int Mesh::searchChannelsByHash(const uint8_t* hash, GroupChannel channels[], int max_matches) {
   return 0;  // not found
+}
+
+static int encryptPeerData(const uint8_t* secret, const uint8_t* receiver_pub_key, uint8_t payload_type, uint8_t* dest, const uint8_t* src, int src_len) {
+
+#if USE_AES_256_CTR
+  // encrypt with AES-256-CTR
+  if (receiver_pub_key) {
+    MESH_DEBUG_PRINTLN("encryptPeerData encrypting with AES-256-CTR");
+    return AES256CTR::encrypt(secret, receiver_pub_key, payload_type, dest, src, src_len);
+  }
+#endif
+
+  // fallback to encrypting as AES-128-ECB
+  MESH_DEBUG_PRINTLN("encryptPeerData encrypting with AES-128-ECB");
+  return Utils::encryptThenMAC(secret, dest, src, src_len);
+}
+
+static int decryptPeerData(const uint8_t* secret, const uint8_t* receiver_pub_key, uint8_t payload_type, uint8_t* dest, const uint8_t* src, int src_len) {
+  
+  // attempt to decrypt as AES-256-CTR
+  if (src[0] == CIPHER_TYPE_AES_256_CTR) {
+    MESH_DEBUG_PRINTLN("decryptPeerData decrypting with AES-256-CTR");
+    int len = AES256CTR::decrypt(secret, receiver_pub_key, payload_type, dest, src, src_len);
+    if (len > 0) {
+      return len;
+    }
+  }
+  
+  // fallback to decrypting as AES-128-ECB
+  MESH_DEBUG_PRINTLN("decryptPeerData decrypting with AES-128-ECB");
+  return Utils::MACThenDecrypt(secret, dest, src, src_len);
 }
 
 DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
@@ -154,8 +186,8 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
             getPeerSharedSecret(secret, j);
 
             // decrypt, checking MAC is valid
-            uint8_t data[MAX_PACKET_PAYLOAD];
-            int len = Utils::MACThenDecrypt(secret, data, macAndData, pkt->payload_len - i);
+            uint8_t data[MAX_PACKET_PAYLOAD] = {0}; // ensure data buffer is zeroed
+            int len = decryptPeerData(secret, self_id.pub_key, pkt->getPayloadType(), data, macAndData, pkt->payload_len - i);
             if (len > 0) {  // success!
               if (pkt->getPayloadType() == PAYLOAD_TYPE_PATH) {
                 int k = 0;
@@ -173,7 +205,7 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
                 if (onPeerPathRecv(pkt, j, secret, path, path_len, extra_type, extra, extra_len)) {
                   if (pkt->isRouteFlood()) {
                     // send a reciprocal return path to sender, but send DIRECTLY!
-                    mesh::Packet* rpath = createPathReturn(&src_hash, secret, pkt->path, pkt->path_len, 0, NULL, 0);
+                    mesh::Packet* rpath = createPathReturn(&src_hash, secret, pkt->path, pkt->path_len, 0, NULL, 0, getPeerPubKey(j));
                     if (rpath) sendDirect(rpath, path, path_len, 500);
                   }
                 }
@@ -211,8 +243,8 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
           self_id.calcSharedSecret(secret, sender);
 
           // decrypt, checking MAC is valid
-          uint8_t data[MAX_PACKET_PAYLOAD];
-          int len = Utils::MACThenDecrypt(secret, data, macAndData, pkt->payload_len - i);
+          uint8_t data[MAX_PACKET_PAYLOAD] = {0}; // ensure data buffer is zeroed
+          int len = decryptPeerData(secret, self_id.pub_key, pkt->getPayloadType(), data, macAndData, pkt->payload_len - i);
           if (len > 0) {  // success!
             onAnonDataRecv(pkt, secret, sender, data, len);
             pkt->markDoNotRetransmit();
@@ -443,10 +475,10 @@ Packet* Mesh::createAdvert(const LocalIdentity& id, const uint8_t* app_data, siz
 Packet* Mesh::createPathReturn(const Identity& dest, const uint8_t* secret, const uint8_t* path, uint8_t path_len, uint8_t extra_type, const uint8_t*extra, size_t extra_len) {
   uint8_t dest_hash[PATH_HASH_SIZE];
   dest.copyHashTo(dest_hash);
-  return createPathReturn(dest_hash, secret, path, path_len, extra_type, extra, extra_len);
+  return createPathReturn(dest_hash, secret, path, path_len, extra_type, extra, extra_len, dest.pub_key);
 }
 
-Packet* Mesh::createPathReturn(const uint8_t* dest_hash, const uint8_t* secret, const uint8_t* path, uint8_t path_len, uint8_t extra_type, const uint8_t*extra, size_t extra_len) {
+Packet* Mesh::createPathReturn(const uint8_t* dest_hash, const uint8_t* secret, const uint8_t* path, uint8_t path_len, uint8_t extra_type, const uint8_t*extra, size_t extra_len, const uint8_t* dest_pub_key) {
   uint8_t path_hash_size = (path_len >> 6) + 1;
   uint8_t path_hash_count = path_len & 63;
 
@@ -478,7 +510,7 @@ Packet* Mesh::createPathReturn(const uint8_t* dest_hash, const uint8_t* secret, 
       getRNG()->random(&data[data_len], 4); data_len += 4;
     }
 
-    len += Utils::encryptThenMAC(secret, &packet->payload[len], data, data_len);
+    len += encryptPeerData(secret, dest_pub_key, PAYLOAD_TYPE_PATH, &packet->payload[len], data, data_len);
   }
 
   packet->payload_len = len;
@@ -503,7 +535,7 @@ Packet* Mesh::createDatagram(uint8_t type, const Identity& dest, const uint8_t* 
   int len = 0;
   len += dest.copyHashTo(&packet->payload[len]);  // dest hash
   len += self_id.copyHashTo(&packet->payload[len]);  // src hash
-  len += Utils::encryptThenMAC(secret, &packet->payload[len], data, data_len);
+  len += encryptPeerData(secret, dest.pub_key, type, &packet->payload[len], data, data_len);
 
   packet->payload_len = len;
 
@@ -531,7 +563,7 @@ Packet* Mesh::createAnonDatagram(uint8_t type, const LocalIdentity& sender, cons
   } else {
     // FUTURE:
   }
-  len += Utils::encryptThenMAC(secret, &packet->payload[len], data, data_len);
+  len += encryptPeerData(secret, dest.pub_key, type, &packet->payload[len], data, data_len);
 
   packet->payload_len = len;
 
