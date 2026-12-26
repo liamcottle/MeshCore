@@ -22,7 +22,7 @@
 #define CIPHER_TYPE_AES_256_CTR      0x01
 
 // uint8_t bitmask of extra ciphers a node can receive, sent in login responses
-#define CIPHER_SUPPORT_AES_256_CTR   1 << 0 // (00000001)
+#define CIPHER_SUPPORT_AES_256_CTR   (1 << 0) // (00000001)
 
 #define MAX_PACKET_PAYLOAD  184
 #define MAX_GROUP_DATA_LENGTH  (MAX_PACKET_PAYLOAD - CIPHER_BLOCK_SIZE - 3)
