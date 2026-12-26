@@ -710,6 +710,18 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
       i += 4; // NEW: include server timestamp
       out_frame[i++] = data[7]; // NEW (v7): ACL permissions
       out_frame[i++] = data[12]; // FIRMWARE_VER_LEVEL
+
+      // flag contact as supporting AES-256-CTR if server says so
+      if (len > 13) {
+        uint8_t supported_ciphers = data[13];
+        bool supports_aes_256_ctr = supported_ciphers & CIPHER_SUPPORT_AES_256_CTR;
+        ContactInfo* server = lookupContactByPubKey(contact.id.pub_key, PUB_KEY_SIZE);
+        if (supports_aes_256_ctr && server && !server->isAES256CTRSupported()) {
+          server->setAES256CTRSupported();
+          server->lastmod = getRTCClock()->getCurrentTime();
+          dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+        }
+      }
     } else {
       out_frame[i++] = PUSH_CODE_LOGIN_FAIL;
       out_frame[i++] = 0; // reserved
